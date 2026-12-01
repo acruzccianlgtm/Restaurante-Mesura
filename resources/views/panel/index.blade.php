@@ -67,6 +67,13 @@
                 @can('mesas.ver')
                     <a href="{{ route('mesas.index') }}" class="btn btn-outline-restaurante">Ver mesas</a>
                 @endcan
+                @if (auth()->user()->esCliente())
+                    <form action="{{ route('cliente.modalidad.seleccionar') }}" method="POST" class="d-inline">
+                        @csrf
+                        <input type="hidden" name="modalidad" value="llevar">
+                        <button type="submit" class="btn btn-outline-restaurante">Pedir para llevar</button>
+                    </form>
+                @endif
             </div>
         </div>
     </div>

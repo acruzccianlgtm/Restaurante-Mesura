@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Mesa;
 use App\Models\Reserva;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -25,11 +26,55 @@ class ReservaController extends Controller
             return back()->withInput()->with('error', 'La cantidad de personas no puede superar la capacidad de la mesa.');
         }
 
-        Reserva::create($datos + ['estado' => 'activa']);
+        Reserva::create($datos + ['estado' => 'activa', 'origen' => 'manual']);
 
         return redirect()
             ->route('mesas.index')
             ->with('exito', 'La reserva se creó correctamente.');
+    }
+
+    public function reservarParaCliente(Request $request, Mesa $mesa): RedirectResponse
+    {
+        $usuario = $request->user();
+
+        if (! $usuario instanceof User || ! $usuario->esCliente()) {
+            return redirect()->route('mesas.index')->with('error', 'Solo los clientes pueden reservar desde esta opción.');
+        }
+
+        if (session('modalidad_cliente_'.$usuario->id) !== 'restaurante') {
+            return redirect()->route('cliente.modalidad')->with('error', 'La reserva de mesas solo está disponible para comer en el restaurante.');
+        }
+
+        if ($mesa->estado !== 'disponible' || $mesa->reservasActivas()->exists()) {
+            return redirect()->route('mesas.index')->with('error', 'La mesa seleccionada no está disponible.');
+        }
+
+        $reservaActiva = Reserva::query()
+            ->where('id_cliente', $usuario->id)
+            ->where('estado', 'activa')
+            ->exists();
+
+        if ($reservaActiva) {
+            return redirect()->route('mesas.index')->with('error', 'Ya tienes una reserva activa. Cancélala antes de reservar otra mesa.');
+        }
+
+        Reserva::create([
+            'id_mesa' => $mesa->id_mesa,
+            'id_cliente' => $usuario->id,
+            'nombre_cliente' => $usuario->nombre_completo,
+            'telefono' => $usuario->telefono,
+            'fecha_reserva' => now()->toDateString(),
+            'hora_reserva' => now()->format('H:i'),
+            'cantidad_personas' => min(2, $mesa->capacidad),
+            'estado' => 'activa',
+            'origen' => 'cliente',
+        ]);
+
+        $mesa->update(['estado' => 'reservada']);
+
+        return redirect()
+            ->route('mesas.index')
+            ->with('exito', 'Reservaste la mesa '.$mesa->id_mesa.' correctamente.');
     }
 
     public function edit(Reserva $reserva): View|RedirectResponse
@@ -75,7 +120,20 @@ class ReservaController extends Controller
             return $redireccion;
         }
 
+        $usuario = request()->user();
+
+        if ($usuario instanceof User && $usuario->esCliente() && $reserva->id_cliente !== $usuario->id) {
+            return redirect()
+                ->route('mesas.index')
+                ->with('error', 'Solo puedes cancelar tu propia reserva.');
+        }
+
         $reserva->update(['estado' => 'cancelada']);
+
+        $mesa = $reserva->mesa;
+        if ($mesa && ! $mesa->reservasActivas()->exists() && $mesa->estado === 'reservada') {
+            $mesa->update(['estado' => 'disponible']);
+        }
 
         return redirect()
             ->route('mesas.index')

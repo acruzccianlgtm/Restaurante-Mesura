@@ -7,6 +7,7 @@ use App\Http\Controllers\CategoriaController;
 use App\Http\Controllers\EncargadoPlatoController;
 use App\Http\Controllers\IngredienteController;
 use App\Http\Controllers\MesaController;
+use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PlatoController;
 use App\Http\Controllers\ReservaController;
 use App\Http\Controllers\UsuarioController;
@@ -25,14 +26,26 @@ Route::post('acceso/{tipo}', [AccesoController::class, 'ingresar'])
     ->name('acceso.ingresar');
 
 Route::middleware('auth')->group(function () {
-    Route::get('panel', [AdminController::class, 'panel'])->name('panel.index');
+    Route::get('cliente/modalidad', [AccesoController::class, 'modalidad'])->name('cliente.modalidad');
+    Route::post('cliente/modalidad', [AccesoController::class, 'seleccionarModalidad'])->name('cliente.modalidad.seleccionar');
 
-    Route::get('carrito', [CarritoController::class, 'index'])->name('carrito.index');
-    Route::post('carrito/tipo-servicio', [CarritoController::class, 'establecerTipoServicio'])->name('carrito.tipo-servicio');
-    Route::post('carrito/{plato}', [CarritoController::class, 'agregar'])->name('carrito.agregar');
-    Route::patch('carrito/{plato}', [CarritoController::class, 'actualizar'])->name('carrito.actualizar');
-    Route::delete('carrito/{plato}', [CarritoController::class, 'quitar'])->name('carrito.quitar');
-    Route::delete('carrito', [CarritoController::class, 'vaciar'])->name('carrito.vaciar');
+    Route::middleware(\App\Http\Middleware\AsegurarModalidadCliente::class)->group(function () {
+        Route::get('panel', [AdminController::class, 'panel'])->name('panel.index');
+
+        Route::middleware(\App\Http\Middleware\AsegurarReservaRestaurante::class)->group(function () {
+            Route::get('carrito', [CarritoController::class, 'index'])->name('carrito.index');
+            Route::post('carrito/tipo-servicio', [CarritoController::class, 'establecerTipoServicio'])->name('carrito.tipo-servicio');
+            Route::post('carrito/propina', [CarritoController::class, 'establecerPropina'])->name('carrito.propina');
+            Route::post('carrito/confirmar', [CarritoController::class, 'confirmar'])->name('carrito.confirmar');
+            Route::post('carrito/{plato}', [CarritoController::class, 'agregar'])->name('carrito.agregar');
+            Route::patch('carrito/{plato}', [CarritoController::class, 'actualizar'])->name('carrito.actualizar');
+            Route::delete('carrito/{plato}', [CarritoController::class, 'quitar'])->name('carrito.quitar');
+            Route::delete('carrito', [CarritoController::class, 'vaciar'])->name('carrito.vaciar');
+        });
+
+        Route::middleware('permission:pedidos.ver')->group(function () {
+            Route::get('pedidos/pendientes', [PedidoController::class, 'pendientes'])->name('pedidos.pendientes');
+        });
 
     Route::middleware('permission:inventario.ver')->group(function () {
         Route::get('inventario', [IngredienteController::class, 'index'])->name('inventario.index');
@@ -70,9 +83,11 @@ Route::middleware('auth')->group(function () {
         ->only(['destroy'])
         ->middleware('permission:platos.eliminar');
 
-    Route::resource('platos', PlatoController::class)
-        ->only(['index', 'show'])
-        ->middleware('permission:platos.ver');
+    Route::middleware(\App\Http\Middleware\AsegurarReservaRestaurante::class)->group(function () {
+        Route::resource('platos', PlatoController::class)
+            ->only(['index', 'show'])
+            ->middleware('permission:platos.ver');
+    });
 
     Route::patch('platos/{plato}/estado', [PlatoController::class, 'cambiarEstado'])
         ->middleware('permission:platos.estado')
@@ -179,6 +194,10 @@ Route::middleware('auth')->group(function () {
         Route::post('mesas/reservas', [ReservaController::class, 'store'])->name('reservas.store');
     });
 
+    Route::middleware('permission:reservas.crear')->group(function () {
+        Route::post('mesas/{mesa}/reservar-cliente', [ReservaController::class, 'reservarParaCliente'])->name('reservas.cliente.store');
+    });
+
     Route::middleware('permission:reservas.editar')->group(function () {
         Route::get('mesas/reservas/{reserva}/edit', [ReservaController::class, 'edit'])->name('reservas.edit');
         Route::match(['put', 'patch'], 'mesas/reservas/{reserva}', [ReservaController::class, 'update'])->name('reservas.update');
@@ -186,5 +205,6 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('permission:reservas.cancelar')->group(function () {
         Route::patch('mesas/reservas/{reserva}/cancelar', [ReservaController::class, 'cancelar'])->name('reservas.cancelar');
+    });
     });
 });

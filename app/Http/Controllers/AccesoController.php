@@ -62,9 +62,60 @@ class AccesoController extends Controller
 
         Auth::login($usuario);
 
+        if ($usuario->esCliente()) {
+            session()->forget('modalidad_cliente_'.$usuario->id);
+
+            return redirect()
+                ->route('cliente.modalidad')
+                ->with('exito', 'Bienvenido, '.$usuario->nombre_completo.'.');
+        }
+
         return redirect()
             ->route('panel.index')
             ->with('exito', 'Bienvenido, '.$usuario->rol.'.');
+    }
+
+    public function modalidad(): View|RedirectResponse
+    {
+        $usuario = Auth::user();
+
+        if (! $usuario instanceof User || ! $usuario->esCliente()) {
+            return redirect()->route('panel.index');
+        }
+
+        return view('acceso.modalidad');
+    }
+
+    public function seleccionarModalidad(Request $request): RedirectResponse
+    {
+        $usuario = Auth::user();
+
+        if (! $usuario instanceof User || ! $usuario->esCliente()) {
+            return redirect()->route('panel.index');
+        }
+
+        $datos = $request->validate([
+            'modalidad' => ['required', 'in:restaurante,llevar'],
+        ]);
+
+        $modalidad = (string) $datos['modalidad'];
+        session()->put('modalidad_cliente_'.$usuario->id, $modalidad);
+
+        if ($modalidad === 'llevar') {
+            session()->put('tipo_servicio_'.$usuario->id, 'recoger');
+        } else {
+            session()->forget('tipo_servicio_'.$usuario->id);
+        }
+
+        if ($modalidad === 'llevar') {
+            return redirect()
+                ->route('platos.index')
+                ->with('exito', 'Seleccionaste pedir para llevar.');
+        }
+
+        return redirect()
+            ->route('panel.index')
+            ->with('exito', 'Seleccionaste comer en el restaurante.');
     }
 
     public function salir(Request $request): RedirectResponse

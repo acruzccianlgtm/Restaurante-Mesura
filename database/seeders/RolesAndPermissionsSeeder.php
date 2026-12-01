@@ -72,6 +72,10 @@ class RolesAndPermissionsSeeder extends Seeder
             'cliente' => [
                 'platos.ver',
                 'categorias.ver',
+                'mesas.ver',
+                'reservas.ver',
+                'reservas.crear',
+                'reservas.cancelar',
             ],
             'mesero' => [
                 'platos.ver',
@@ -79,6 +83,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'mesas.ver',
                 'mesas.estado',
                 'reservas.ver',
+                'pedidos.ver',
             ],
             'cocinero' => [
                 'platos.ver',
@@ -86,6 +91,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'inventario.ver',
                 'inventario.cantidad',
                 'recetas.ver',
+                'pedidos.ver',
             ],
             'cajero' => [
                 'platos.ver',
@@ -105,6 +111,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'inventario.cantidad',
                 'recetas.ver',
                 'recetas.editar',
+                'pedidos.ver',
             ],
             'jefe de cocina' => [
                 'platos.ver',

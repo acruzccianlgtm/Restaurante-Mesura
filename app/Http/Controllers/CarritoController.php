@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DetallePedido;
+use App\Models\Pedido;
 use App\Models\Plato;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class CarritoController extends Controller
@@ -15,60 +19,94 @@ class CarritoController extends Controller
 
     public function index(): View
     {
-        $carrito = $this->carrito();
-        $tipoServicio = $this->tipoServicio();
-        $envio = $tipoServicio === 'domicilio' ? self::COSTO_DOMICILIO : 0.0;
+        $resumen = $this->resumen();
 
-        $platos = Plato::query()
-            ->whereIn('id_plato', array_keys($carrito))
-            ->get()
-            ->keyBy('id_plato');
-
-        $items = [];
-        $subtotal = 0.0;
-
-        foreach ($carrito as $idPlato => $cantidad) {
-            $plato = $platos->get($idPlato);
-
-            if ($plato === null) {
-                continue;
-            }
-
-            $importe = (float) $plato->precio_final * $cantidad;
-            $items[] = [
-                'plato' => $plato,
-                'cantidad' => $cantidad,
-                'importe' => $importe,
-            ];
-            $subtotal += $importe;
-        }
-
-        $impuesto = $subtotal * self::IMPUESTO;
-
-        return view('carrito.index', [
-            'items' => $items,
-            'subtotal' => $subtotal,
-            'impuesto' => $impuesto,
-            'envio' => $envio,
-            'tipoServicio' => $tipoServicio,
-            'total' => $subtotal + $impuesto + $envio,
-        ]);
+        return view('carrito.index', $resumen);
     }
 
     public function establecerTipoServicio(Request $request): RedirectResponse
     {
+        if (! $this->esLlevar()) {
+            return redirect()
+                ->route('carrito.index')
+                ->with('error', 'El tipo de entrega solo aplica para pedidos para llevar.');
+        }
+
         $datos = $request->validate([
             'tipo_servicio' => ['required', 'in:domicilio,recoger'],
         ]);
 
-        $tipo = (string) $datos['tipo_servicio'];
-        session()->put($this->claveTipoServicio(), $tipo);
+        session()->put($this->claveTipoServicio(), (string) $datos['tipo_servicio']);
 
         return redirect()
             ->route('carrito.index')
-            ->with('exito', $tipo === 'domicilio'
+            ->with('exito', $datos['tipo_servicio'] === 'domicilio'
                 ? 'Se aplicó el servicio a domicilio.'
                 : 'Recogerás tu pedido en el restaurante.');
+    }
+
+    public function establecerPropina(Request $request): RedirectResponse
+    {
+        $datos = $request->validate([
+            'propina' => ['required', 'numeric', 'min:0', 'max:99999.99'],
+        ]);
+
+        session()->put($this->clavePropina(), round((float) $datos['propina'], 2));
+
+        return redirect()
+            ->route('carrito.index')
+            ->with('exito', 'La propina se actualizó correctamente.');
+    }
+
+    public function confirmar(Request $request): RedirectResponse
+    {
+        $resumen = $this->resumen();
+
+        if (empty($resumen['items'])) {
+            return redirect()
+                ->route('carrito.index')
+                ->with('error', 'No hay platillos en tu pedido.');
+        }
+
+        $usuario = $this->usuario();
+
+        if ($usuario === null) {
+            return redirect()->route('home');
+        }
+
+        $modalidad = $this->modalidad();
+        $tipoServicio = $modalidad === 'llevar' ? $this->tipoServicio() : 'restaurante';
+
+        DB::transaction(function () use ($resumen, $usuario, $modalidad, $tipoServicio): void {
+            $pedido = Pedido::create([
+                'id_cliente' => $usuario->id,
+                'fecha' => now(),
+                'estado' => 'pendiente',
+                'modalidad' => $modalidad,
+                'tipo_servicio' => $tipoServicio,
+                'subtotal' => $resumen['subtotal'],
+                'impuesto' => $resumen['impuesto'],
+                'costo_envio' => $resumen['envio'],
+                'propina' => $resumen['propina'],
+                'total_pagar' => $resumen['total'],
+            ]);
+
+            foreach ($resumen['items'] as $item) {
+                DetallePedido::create([
+                    'id_pedido' => $pedido->id_pedido,
+                    'id_plato' => $item['plato']->id_plato,
+                    'cantidad' => $item['cantidad'],
+                    'precio_unitario' => $item['plato']->precio_final,
+                    'observaciones' => null,
+                ]);
+            }
+        });
+
+        session()->forget([$this->clave(), $this->clavePropina()]);
+
+        return redirect()
+            ->route('carrito.index')
+            ->with('exito', 'Tu pedido se registró correctamente.');
     }
 
     public function agregar(Request $request, Plato $plato): RedirectResponse
@@ -184,5 +222,90 @@ class CarritoController extends Controller
         }
 
         return 'recoger';
+    }
+
+    /** @return array<string, mixed> */
+    private function resumen(): array
+    {
+        $carrito = $this->carrito();
+        $modalidad = $this->modalidad();
+        $tipoServicio = $modalidad === 'llevar' ? $this->tipoServicio() : 'restaurante';
+        $envio = $tipoServicio === 'domicilio' ? self::COSTO_DOMICILIO : 0.0;
+        $propina = $this->propina();
+
+        $platos = Plato::query()
+            ->whereIn('id_plato', array_keys($carrito))
+            ->get()
+            ->keyBy('id_plato');
+
+        $items = [];
+        $subtotal = 0.0;
+
+        foreach ($carrito as $idPlato => $cantidad) {
+            $plato = $platos->get($idPlato);
+
+            if ($plato === null) {
+                continue;
+            }
+
+            $importe = (float) $plato->precio_final * $cantidad;
+            $items[] = [
+                'plato' => $plato,
+                'cantidad' => $cantidad,
+                'importe' => $importe,
+            ];
+            $subtotal += $importe;
+        }
+
+        $impuesto = $subtotal * self::IMPUESTO;
+
+        return [
+            'items' => $items,
+            'subtotal' => $subtotal,
+            'impuesto' => $impuesto,
+            'envio' => $envio,
+            'propina' => $propina,
+            'tipoServicio' => $tipoServicio,
+            'modalidad' => $modalidad,
+            'esLlevar' => $modalidad === 'llevar',
+            'total' => $subtotal + $impuesto + $envio + $propina,
+        ];
+    }
+
+    private function modalidad(): string
+    {
+        $usuario = $this->usuario();
+
+        if ($usuario === null) {
+            return 'restaurante';
+        }
+
+        $modalidad = session('modalidad_cliente_'.$usuario->id);
+
+        return $modalidad === 'llevar' ? 'llevar' : 'restaurante';
+    }
+
+    private function esLlevar(): bool
+    {
+        return $this->modalidad() === 'llevar';
+    }
+
+    private function propina(): float
+    {
+        $valor = session()->get($this->clavePropina(), 0);
+
+        return is_numeric($valor) && (float) $valor >= 0 ? round((float) $valor, 2) : 0.0;
+    }
+
+    private function clavePropina(): string
+    {
+        return 'propina_'.(string) auth()->id();
+    }
+
+    private function usuario(): ?User
+    {
+        $usuario = auth()->user();
+
+        return $usuario instanceof User ? $usuario : null;
     }
 }

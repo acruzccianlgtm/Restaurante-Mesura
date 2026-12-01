@@ -11,6 +11,8 @@
 
     $carrito = session('carrito_'.auth()->id(), []);
     $totalCarrito = is_array($carrito) ? array_sum(array_map('intval', $carrito)) : 0;
+    $modalidadCliente = auth()->user()->esCliente() ? session('modalidad_cliente_'.auth()->id()) : null;
+    $esLlevar = $modalidadCliente === 'llevar';
 @endphp
 
 <aside class="sidebar-messura">
@@ -25,15 +27,31 @@
     <p class="sidebar-label">Espacio de trabajo</p>
 
     <nav class="sidebar-nav" aria-label="Navegación principal">
-        <a href="{{ route('panel.index') }}" class="sidebar-link {{ $activo['panel'] ? 'active' : '' }}" aria-current="{{ $activo['panel'] ? 'page' : 'false' }}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-                <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-                <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-            </svg>
-            <span>Panel de control</span>
-        </a>
+        @unless ($esLlevar)
+            <a href="{{ route('panel.index') }}" class="sidebar-link {{ $activo['panel'] ? 'active' : '' }}" aria-current="{{ $activo['panel'] ? 'page' : 'false' }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                </svg>
+                <span>Panel de control</span>
+            </a>
+        @else
+            <form action="{{ route('cliente.modalidad.seleccionar') }}" method="POST" class="m-0">
+                @csrf
+                <input type="hidden" name="modalidad" value="restaurante">
+                <button type="submit" class="sidebar-link w-100 border-0 bg-transparent text-start">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 7h16"></path>
+                        <path d="M7 3v4"></path>
+                        <path d="M17 3v4"></path>
+                        <rect x="4" y="7" width="16" height="14" rx="2"></rect>
+                    </svg>
+                    <span>Comer en restaurante</span>
+                </button>
+            </form>
+        @endunless
 
         @can('platos.ver')
             <a href="{{ route('platos.index') }}" class="sidebar-link {{ $activo['catalogo'] ? 'active' : '' }}" aria-current="{{ $activo['catalogo'] ? 'page' : 'false' }}">
@@ -73,14 +91,28 @@
         @endcan
 
         @can('mesas.ver')
-            <a href="{{ route('mesas.index') }}" class="sidebar-link {{ $activo['mesas'] ? 'active' : '' }}" aria-current="{{ $activo['mesas'] ? 'page' : 'false' }}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
-                    <path d="M9 4v16"></path>
-                    <path d="M15 4v16"></path>
-                </svg>
-                <span>Mesas</span>
-            </a>
+            @if (!auth()->user()->esCliente() || !$esLlevar)
+                <a href="{{ route('mesas.index') }}" class="sidebar-link {{ $activo['mesas'] ? 'active' : '' }}" aria-current="{{ $activo['mesas'] ? 'page' : 'false' }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                        <path d="M9 4v16"></path>
+                        <path d="M15 4v16"></path>
+                    </svg>
+                    <span>{{ auth()->user()->esCliente() ? 'Reservaciones' : 'Mesas' }}</span>
+                </a>
+            @endif
+        @endcan
+
+        @can('pedidos.ver')
+            @unless(auth()->user()->esCliente())
+                <a href="{{ route('pedidos.pendientes') }}" class="sidebar-link {{ request()->routeIs('pedidos.*') ? 'active' : '' }}" aria-current="{{ request()->routeIs('pedidos.*') ? 'page' : 'false' }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 3h12v18l-2-1-2 1-2-1-2 1-2-1-2 1V3z"></path>
+                        <path d="M9 8h6M9 12h6M9 16h4"></path>
+                    </svg>
+                    <span>Pedidos pendientes</span>
+                </a>
+            @endunless
         @endcan
 
         @can('usuarios.ver')

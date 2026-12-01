@@ -1,16 +1,33 @@
 @extends('layouts.app')
 
-@section('titulo', 'Carta')
+@php($esLlevar = auth()->check() && auth()->user()->esCliente() && session('modalidad_cliente_'.auth()->id()) === 'llevar')
+
+@section('titulo', $esLlevar ? 'Carta para llevar' : 'Carta')
 
 @section('contenido')
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
-            <h1 class="h3 page-title mb-1">Carta de platillos</h1>
-            <p class="text-muted mb-0">{{ auth()->user()->can('platos.crear') ? 'Consulta y administra los platillos del restaurante.' : 'Consulta los platillos disponibles del restaurante.' }}</p>
+            <h1 class="h3 page-title mb-1">{{ $esLlevar ? 'Carta para llevar' : 'Carta de platillos' }}</h1>
+            <p class="text-muted mb-0">
+                @if ($esLlevar)
+                    Consulta los platillos disponibles y arma tu pedido para llevar.
+                @else
+                    {{ auth()->user()->can('platos.crear') ? 'Consulta y administra los platillos del restaurante.' : 'Consulta los platillos disponibles del restaurante.' }}
+                @endif
+            </p>
         </div>
-        @can('platos.crear')
-            <a href="{{ route('platos.create') }}" class="btn btn-restaurante">Nuevo platillo</a>
-        @endcan
+        <div class="d-flex flex-wrap gap-2">
+            @if ($esLlevar)
+                <form action="{{ route('cliente.modalidad.seleccionar') }}" method="POST" class="d-inline">
+                    @csrf
+                    <input type="hidden" name="modalidad" value="restaurante">
+                    <button type="submit" class="btn btn-outline-restaurante">Comer en restaurante</button>
+                </form>
+            @endif
+            @can('platos.crear')
+                <a href="{{ route('platos.create') }}" class="btn btn-restaurante">Nuevo platillo</a>
+            @endcan
+        </div>
     </div>
 
     @if ($platos->isEmpty())

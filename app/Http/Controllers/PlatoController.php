@@ -19,7 +19,14 @@ class PlatoController extends Controller
 {
     public function index(): View
     {
-        $platos = Plato::with('categoria')->orderBy('nombre')->get();
+        $usuario = auth()->user();
+        $consulta = Plato::with('categoria')->orderBy('nombre');
+
+        if ($usuario instanceof User && $usuario->esCliente() && session('modalidad_cliente_'.$usuario->id) === 'llevar') {
+            $consulta->where('estado', 'activo');
+        }
+
+        $platos = $consulta->get();
 
         return view('platos.index', compact('platos'));
     }

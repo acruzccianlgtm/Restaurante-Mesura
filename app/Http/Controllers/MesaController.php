@@ -110,9 +110,7 @@ class MesaController extends Controller
         }
 
         if (in_array($datos['estado'], ['disponible', 'ocupada'], true)) {
-            $mesa->reservasActivas()
-                ->where('origen', 'mesa')
-                ->update(['estado' => 'cancelada']);
+            $mesa->reservasActivas()->update(['estado' => 'cancelada']);
         }
 
         return redirect()

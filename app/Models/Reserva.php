@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property int $id_reserva
  * @property int $id_mesa
+ * @property int|null $id_cliente
  * @property string $nombre_cliente
  * @property string|null $telefono
  * @property string $fecha_reserva
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $estado
  * @property string $origen
  * @property-read Mesa $mesa
+ * @property-read User|null $cliente
  */
 class Reserva extends Model
 {
@@ -27,6 +29,7 @@ class Reserva extends Model
 
     protected $fillable = [
         'id_mesa',
+        'id_cliente',
         'nombre_cliente',
         'telefono',
         'fecha_reserva',
@@ -40,6 +43,12 @@ class Reserva extends Model
     public function mesa(): BelongsTo
     {
         return $this->belongsTo(Mesa::class, 'id_mesa', 'id_mesa');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function cliente(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_cliente');
     }
 
     public function estaActiva(): bool

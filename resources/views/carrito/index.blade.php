@@ -1,12 +1,16 @@
 @extends('layouts.app')
 
+@php($esLlevar = ($modalidad ?? 'restaurante') === 'llevar')
+
 @section('titulo', 'Mi pedido')
 
 @section('contenido')
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
             <h1 class="h3 page-title mb-1">Mi pedido</h1>
-            <p class="text-muted mb-0">Revisa los platillos que has agregado y el total a pagar.</p>
+            <p class="text-muted mb-0">
+                {{ $esLlevar ? 'Revisa tu pedido para llevar y el total a pagar.' : 'Revisa los platillos que has agregado y el total a pagar.' }}
+            </p>
         </div>
         <a href="{{ route('platos.index') }}" class="btn btn-outline-restaurante">Seguir agregando platillos</a>
     </div>
@@ -65,20 +69,35 @@
                 </div>
             </div>
             <div class="col-lg-4">
+                @if ($esLlevar)
+                    <div class="card mb-4">
+                        <div class="card-body p-4">
+                            <h2 class="h5 page-title mb-3">Pedido para llevar</h2>
+                            <form action="{{ route('carrito.tipo-servicio') }}" method="POST">
+                                @csrf
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="tipo_servicio" id="tipo_recoger" value="recoger" {{ $tipoServicio === 'recoger' ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="tipo_recoger">Recoger en el restaurante</label>
+                                </div>
+                                <div class="form-check mt-2">
+                                    <input class="form-check-input" type="radio" name="tipo_servicio" id="tipo_domicilio" value="domicilio" {{ $tipoServicio === 'domicilio' ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="tipo_domicilio">A domicilio <span class="text-muted">(+L 40.00)</span></label>
+                                </div>
+                                <button type="submit" class="btn btn-outline-restaurante w-100 mt-3">Aplicar entrega</button>
+                            </form>
+                        </div>
+                    </div>
+                @endif
                 <div class="card mb-4">
                     <div class="card-body p-4">
-                        <h2 class="h5 page-title mb-3">Tipo de entrega</h2>
-                        <form action="{{ route('carrito.tipo-servicio') }}" method="POST">
+                        <h2 class="h5 page-title mb-3">Propina</h2>
+                        <form action="{{ route('carrito.propina') }}" method="POST">
                             @csrf
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="tipo_servicio" id="tipo_recoger" value="recoger" {{ $tipoServicio === 'recoger' ? 'checked' : '' }}>
-                                <label class="form-check-label" for="tipo_recoger">Recoger en el restaurante</label>
+                            <label for="propina" class="form-label text-muted small">Monto opcional (L)</label>
+                            <div class="d-flex gap-2">
+                                <input type="number" name="propina" id="propina" min="0" max="99999.99" step="0.01" value="{{ number_format((float) $propina, 2, '.', '') }}" class="form-control">
+                                <button type="submit" class="btn btn-outline-restaurante">Aplicar</button>
                             </div>
-                            <div class="form-check mt-2">
-                                <input class="form-check-input" type="radio" name="tipo_servicio" id="tipo_domicilio" value="domicilio" {{ $tipoServicio === 'domicilio' ? 'checked' : '' }}>
-                                <label class="form-check-label" for="tipo_domicilio">A domicilio <span class="text-muted">(+L 40.00)</span></label>
-                            </div>
-                            <button type="submit" class="btn btn-outline-restaurante w-100 mt-3">Aplicar entrega</button>
                         </form>
                     </div>
                 </div>
@@ -94,13 +113,21 @@
                                 <dt class="col-8 text-muted fw-normal">Servicio a domicilio</dt>
                                 <dd class="col-4 text-end fw-semibold">L {{ number_format($envio, 2) }}</dd>
                             @endif
+                            @if ($propina > 0)
+                                <dt class="col-8 text-muted fw-normal">Propina</dt>
+                                <dd class="col-4 text-end fw-semibold">L {{ number_format($propina, 2) }}</dd>
+                            @endif
                         </dl>
                         <hr>
                         <div class="d-flex justify-content-between align-items-center">
                             <span class="fw-semibold">Total a pagar</span>
                             <span class="h4 mb-0 fw-bold" style="color: var(--restaurante);">L {{ number_format($total, 2) }}</span>
                         </div>
-                        <form action="{{ route('carrito.vaciar') }}" method="POST" class="mt-4">
+                        <form action="{{ route('carrito.confirmar') }}" method="POST" class="mt-4">
+                            @csrf
+                            <button type="submit" class="btn btn-restaurante w-100">Confirmar pedido</button>
+                        </form>
+                        <form action="{{ route('carrito.vaciar') }}" method="POST" class="mt-2">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="btn btn-outline-danger w-100">Vaciar pedido</button>
